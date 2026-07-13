@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Evolutie pret sejur</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #171a21;
+    --text: #e8e8ea;
+    --muted: #9aa0ab;
+    --accent: #4fd1c5;
+    --accent2: #f6ad55;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 32px 16px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  p.subtitle { color: var(--muted); margin-top: 0; margin-bottom: 24px; font-size: 14px; }
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .stats {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    background: rgba(255,255,255,0.03);
+    border-radius: 10px;
+    padding: 14px 18px;
+    flex: 1;
+    min-width: 120px;
+  }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .stat .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .stat.min .value { color: var(--accent); }
+  .stat.max .value { color: var(--accent2); }
+  #empty { color: var(--muted); text-align: center; padding: 40px 0; }
+  canvas { max-height: 420px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  th { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Evolutie pret sejur</h1>
+  <p class="subtitle">Rixos Premium Magawish Suites Villas · Hurghada · 16 oct 2026, 7 nopti, avion din Cluj</p>
+
+  <div class="card">
+    <div class="stats" id="stats"></div>
+    <canvas id="chart"></canvas>
+    <div id="empty" style="display:none;">Inca nu exista date. Ruleaza <code>price_tracker.py</code> macar o data.</div>
+    <table id="history"><thead><tr><th>Data</th><th>Pret (EUR)</th></tr></thead><tbody></tbody></table>
+  </div>
+</div>
+
+<script>
+async function loadData() {
+  try {
+    const res = await fetch('prices.csv', { cache: 'no-store' });
+    if (!res.ok) throw new Error('missing');
+    const text = await res.text();
+    const rows = text.trim().split('\n').slice(1).filter(Boolean);
+    return rows.map(r => {
+      const [date, price] = r.split(',');
+      return { date, price: Number(price) };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+function renderStats(data) {
+  const statsEl = document.getElementById('stats');
+  if (!data.length) return;
+  const prices = data.map(d => d.price);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const latest = data[data.length - 1].price;
+  statsEl.innerHTML = `
+    <div class="stat"><div class="label">Pret curent</div><div class="value">${latest}€</div></div>
+    <div class="stat min"><div class="label">Minim inregistrat</div><div class="value">${min}€</div></div>
+    <div class="stat max"><div class="label">Maxim inregistrat</div><div class="value">${max}€</div></div>
+    <div class="stat"><div class="label">Zile monitorizate</div><div class="value">${data.length}</div></div>
+  `;
+}
+
+function renderTable(data) {
+  const tbody = document.querySelector('#history tbody');
+  tbody.innerHTML = data.slice().reverse().map(d =>
+    `<tr><td>${d.date}</td><td>${d.price}€</td></tr>`
+  ).join('');
+}
+
+function renderChart(data) {
+  const ctx = document.getElementById('chart');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [{
+        label: 'Pret (EUR)',
+        data: data.map(d => d.price),
+        borderColor: '#4fd1c5',
+        backgroundColor: 'rgba(79,209,197,0.12)',
+        fill: true,
+        tension: 0.25,
+        pointRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#9aa0ab' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        y: { ticks: { color: '#9aa0ab' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+}
+
+loadData().then(data => {
+  if (!data.length) {
+    document.getElementById('empty').style.display = 'block';
+    document.getElementById('chart').style.display = 'none';
+    return;
+  }
+  renderStats(data);
+  renderChart(data);
+  renderTable(data);
+});
+</script>
+</body>
+</html>
